@@ -5,6 +5,7 @@ from collections.abc import Iterable
 from typing import IO, Any, BinaryIO
 
 import numpy.typing as npt
+from cs336_basics.causal_multihead_self_attention import CausalSelfAttention
 from cs336_basics.scaled_dot_product_attention import scaled_dot_product_attention
 from cs336_basics.softmax import softmax
 from cs336_basics.rope import RotaryPositionalEmbedding
@@ -155,7 +156,22 @@ def run_multihead_self_attention(
         Float[Tensor, " ... sequence_length d_model"]: Tensor with the output of running your optimized, batched multi-headed attention
         implementation with the given QKV projection weights and input features.
     """
-    raise NotImplementedError
+
+    """ Given the key, query, and value projection weights of a naive unbatched implementation of multi-head attention, return the output of an optimized batched implementation. """ 
+
+    seq_len = in_features.shape[-2] 
+
+    # Instantiate attention layer with sequence length derived from input tensor 
+    attn = CausalSelfAttention(d_model, num_heads, max_seq_len=seq_len) 
+
+    # Load weights into the module parameters 
+    attn.load_state_dict({ "q_proj.W": q_proj_weight, "k_proj.W": k_proj_weight, "v_proj.W": v_proj_weight, "out_proj.W": o_proj_weight, }) 
+
+    # Passing position 0 for all tokens sets RoPE angles to 0 (cos=1, sin=0), 
+    # turning RoPE into an identity operation so position rotations are omitted. 
+    token_positions = torch.zeros(seq_len, dtype=torch.long, device=in_features.device) 
+
+    return attn(in_features, token_positions=token_positions)
 
 
 def run_multihead_self_attention_with_rope(
@@ -195,7 +211,12 @@ def run_multihead_self_attention_with_rope(
         Float[Tensor, " ... sequence_length d_model"]: Tensor with the output of running your optimized, batched multi-headed attention
         implementation with the given QKV projection weights and input features.
     """
-    raise NotImplementedError
+    attn = CausalSelfAttention( d_model=d_model, num_heads=num_heads, max_seq_len=max_seq_len, theta=theta, ) 
+
+    # Load weights into projection modules 
+    attn.load_state_dict({ "q_proj.W": q_proj_weight, "k_proj.W": k_proj_weight, "v_proj.W": v_proj_weight, "out_proj.W": o_proj_weight, }) 
+
+    return attn(in_features, token_positions=token_positions)
 
 
 def run_rope(
